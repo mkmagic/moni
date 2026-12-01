@@ -1,5 +1,6 @@
 // src/domain/recurring.ts — payees that stopped, and payees that are one bill
 // paid from several places. Both change what a category costs per month.
+import Decimal from "decimal.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
 import * as schema from "@/db/schema";
@@ -77,6 +78,7 @@ describe("getRecurringView — stopped and pooled payees", () => {
     const savings = await insertCategory("Savings");
     const meds = await insertCategory("Medication");
     const subs = await insertCategory("Subscriptions");
+    const gym = await insertCategory("Gym");
 
     // The data runs to 2026-11-20 — "stopped" is judged from there.
     // Savings: one deposit in August and nothing since (stopped, dimmed);
@@ -99,6 +101,10 @@ describe("getRecurringView — stopped and pooled payees", () => {
       await insertEntry("NETFLIX", `2026-${m}-05`, "-50.00", subs);
       await insertEntry("SPOTIFY", `2026-${m}-15`, "-20.00", subs);
     }
+
+    // Gym: its only payee stopped long enough ago to be hidden.
+    await insertEntry("GYM", "2026-03-01", "-200.00", gym);
+    await insertEntry("GYM", "2026-04-01", "-200.00", gym);
 
     session = {
       id: "test-session",
@@ -132,6 +138,21 @@ describe("getRecurringView — stopped and pooled payees", () => {
     const g = group(view.expenses, "Savings");
     expect(g.rows.map((r) => r.matchText)).not.toContain("old pension");
     expect(g.total.amount).toBe("4085");
+  });
+
+  it("keeps a category whose every payee is hidden while it has money in the range", async () => {
+    const all = await getRecurringView(session, { range: "all" });
+    const gym = group(all.expenses, "Gym");
+    expect(gym.rows).toEqual([]);
+    expect(gym.total.amount).toBe("400");
+    expect(gym.monthlyAverage.amount).toBe("0");
+    expect(all.expensesSummary.total.amount).toBe(
+      all.expenses.reduce((acc, g) => acc.plus(g.total.amount), new Decimal(0)).toString(),
+    );
+
+    // Out of a 3-month range it has nothing left to show.
+    const recent = await getRecurringView(session, { range: "3m" });
+    expect(recent.expenses.map((g) => g.categoryName)).not.toContain("Gym");
   });
 
   it("reads two sources of one purchase as one monthly bill", async () => {

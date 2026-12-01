@@ -315,7 +315,10 @@ export async function getRecurringView(
             pools,
           };
         })
-        .filter((g) => g.rows.length > 0);
+        // A category whose payees are all hidden (stopped, `HIDE_STOPPED_AFTER_DAYS`
+        // ago) stays while it has money in the range — hiding a payee must
+        // not erase what was actually spent from the section total.
+        .filter((g) => g.rows.length > 0 || !new Decimal(g.total.amount).isZero());
 
     const summarize = (gs: RecurringGroup[]): RecurringSummary => ({
       monthlyAverage: gs.reduce((acc, g) => add(acc, g.monthlyAverage), zero()),

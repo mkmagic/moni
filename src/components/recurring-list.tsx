@@ -162,6 +162,11 @@ function Section({
               </span>
             </div>
           </div>
+          {group.rows.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              {"No active payees. Stopped payees are hidden 180 days after their last payment."}
+            </p>
+          )}
           <div className="flex flex-col divide-y divide-border">
             {group.rows.map((row) => {
               if (row.poolId === null) return <Row key={row.id} row={row} tone={tone} />;
