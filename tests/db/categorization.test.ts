@@ -544,8 +544,13 @@ describe("learning from past corrections", () => {
   /** Categorizes `count` sightings of the same merchant, one at a time. */
   async function correctSightings(fx: Fixture, description: string, count: number) {
     const categoryId = await categoryIdByBuiltinKey(fx.userId, "food-restaurants");
+    // Dated today: learning only reads the last LEARN_WINDOW_DAYS of the real
+    // clock, so a fixed date ages out of the window and the test starts failing.
+    const today = new Date().toISOString().slice(0, 10);
     for (let i = 0; i < count; i++) {
-      await scrape(fx, [txn({ identifier: `S${i}`, description })]);
+      await scrape(fx, [
+        txn({ identifier: `S${i}`, description, date: today, processedDate: today }),
+      ]);
       const queue = await listEntries(fx.session, { uncategorized: true });
       const target = queue.find((e) => e.description === description);
       if (target) await setEntryCategory(fx.session, target.id, categoryId);
