@@ -41,8 +41,11 @@ jobs:
             identical|ahead) ;;
             *) echo "::error::$SHA is not on the protected dev branch"; exit 1 ;;
           esac
-          ok=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=completed" \
-            --jq '[.workflow_runs[] | select(.conclusion=="success")] | length')
+          # No `status=` filter: GitHub's status-filtered run list can omit a
+          # finished run for hours (v1.0.5's green CI run was missing from it
+          # 19h later). Filter on the exact SHA only and check the outcome here.
+          ok=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA" \
+            --jq '[.workflow_runs[] | select(.status=="completed" and .conclusion=="success")] | length')
           if [ "${ok:-0}" -lt 1 ]; then
             echo "::error::No successful CI run for $SHA — refusing to deploy"
             exit 1
