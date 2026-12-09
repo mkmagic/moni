@@ -98,6 +98,8 @@ if [ -f /var/lib/moni-secure.img ] || grep -q '^moni_secure ' /etc/crypttab 2>/d
   [ "$st" = "LUKS2" ] && ok "moni_secure container open (LUKS2)" || bad "moni_secure not open — data plaintext or app down"
   [ "$(findmnt -no SOURCE /mnt/secure 2>/dev/null)" = "/dev/mapper/moni_secure" ] \
     && ok "/mnt/secure backed by encrypted mapper" || bad "/mnt/secure not backed by the encrypted mapper"
+  [ -f /etc/apt/apt.conf.d/80moni-postgres-restart ] && ok "apt hook restarts Postgres after upgrades" \
+    || bad "apt hook missing — a postgresql upgrade will leave the DB down"
   src=$(findmnt -no SOURCE /var/lib/postgresql/16/main 2>/dev/null); src=${src%%[*}
   [ "$src" = "/dev/mapper/moni_secure" ] && ok "Postgres data on encrypted mapper" \
     || bad "Postgres data source is '${src:-<unmounted>}', not the encrypted mapper"
