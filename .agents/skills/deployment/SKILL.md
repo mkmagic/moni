@@ -79,6 +79,11 @@ minidumps can hold credentials (#152). Without LUKS the unit falls back to `HOME
   reboot the box is reachable over SSH but the app is **down** until you run **`moni-unlock`** (over
   SSH or the DO console) and type the passphrase — it opens the container, mounts, `swapon`s, and
   starts the services. `cryptsetup` prompts directly, so the passphrase never touches a shell var.
+- **Unattended upgrades vs `start.conf=manual`.** A `postgresql-16` upgrade stops the cluster and,
+  because it's `manual`, never restarts it — the app stays up but every login fails with
+  `ECONNREFUSED 127.0.0.1:5432` (happened 2026-12-09). `create` installs
+  `/etc/apt/apt.conf.d/80moni-postgres-restart` (`deploy/apt-postgres-restart.conf`), which restarts
+  it after any dpkg run if the encrypted data dir is mounted. Existing hosts: install it by hand.
 - **Setup / migration:** `deploy/setup-luks-container.sh {create|migrate|wipe-plaintext}`. `migrate`
   refuses to run until `/root/.moni-luks-backup-verified` exists — prove a fresh `backup.sh` decrypts
   off-box first (see `backup-restore`). `wipe-plaintext` securely removes the old plaintext only after

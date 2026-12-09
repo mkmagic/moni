@@ -89,6 +89,8 @@ EOF
   # unreliable for the postgresql@ template instance). moni-unlock starts it explicitly.
   [ -f /etc/postgresql/16/main/start.conf ] && sed -i 's/^\(auto\|manual\|disabled\).*/manual/' /etc/postgresql/16/main/start.conf || true
   systemctl disable postgresql@16-main 2>/dev/null || true
+  log "apt hook: restart the cluster after a package upgrade stops it (manual clusters aren't restarted)"
+  install -m 644 "$HERE/apt-postgres-restart.conf" /etc/apt/apt.conf.d/80moni-postgres-restart
   log "create done. Next: verify a fresh backup off-box, then '$0 migrate'."
 }
 
