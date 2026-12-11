@@ -59,7 +59,10 @@ async function fx(currency: string, day: string, rate: string): Promise<void> {
     })
     .onConflictDoNothing();
 }
-async function connection(o: Owner): Promise<{ connectionId: string; syncRunId: string }> {
+async function connection(
+  o: Owner,
+  connectorId: "schwab_positions_csv" | "ibkr_flex" = "schwab_positions_csv",
+): Promise<{ connectionId: string; syncRunId: string }> {
   const connectionId = randomUUID();
   const syncRunId = randomUUID();
   o.connectionIds.push(connectionId);
@@ -67,9 +70,9 @@ async function connection(o: Owner): Promise<{ connectionId: string; syncRunId: 
     await tx.insert(schema.connections).values({
       id: connectionId,
       ownerId: o.userId,
-      connectorId: "schwab_positions_csv",
-      mode: "user_mediated_import",
-      credentialsCt: null,
+      connectorId,
+      mode: connectorId === "ibkr_flex" ? "credentialed_fetch" : "user_mediated_import",
+      credentialsCt: connectorId === "ibkr_flex" ? Buffer.from("test-only") : null,
       status: "active",
     });
     await tx
@@ -273,6 +276,71 @@ describe("portfolio public reads", () => {
     await expect(
       listPortfolioHoldings(o.session, { limit: 2, cursor: first.nextCursor! }),
     ).rejects.toThrow("invalid portfolio cursor");
+  });
+
+  it("shows one security held at two brokers as one holding", async () => {
+    // IBKR identifies a security by conid and Schwab by its bare symbol, so
+    // the two never share an instrument row; the holding view must still
+    // treat the same ticker in the same currency as one position.
+    const o = await owner();
+    await fx("USD", "2026-07-31", "3.5");
+    const schwab = await connection(o);
+    await promote(o, schwab.connectionId, schwab.syncRunId, "****1001", "2026-07-31", [
+      { id: "VTI", value: "20", kind: "etf" },
+    ]);
+    const ibkr = await connection(o, "ibkr_flex");
+    await promoteInvestmentSnapshot({
+      userId: o.userId,
+      connectionId: ibkr.connectionId,
+      syncRunId: ibkr.syncRunId,
+      dataKey: o.dataKey,
+      envelope: {
+        source: "ibkr_flex",
+        coverage: { kind: "configured_query_accounts", accountRefs: ["U1234567"] },
+        sourceAsOf: { value: "2026-07-31T12:00:00Z", precision: "timestamp" },
+        accounts: [
+          {
+            sourceAccountRef: "U1234567",
+            baseCurrency: "USD",
+            positions: [
+              {
+                sourceSecurityId: "12345",
+                sourceSecurityIdKind: "conid",
+                symbol: "VTI",
+                name: "VG MORNINGSTAR TS MKT ETF-US",
+                exchange: "ARCA",
+                assetKind: "etf",
+                quantity: "1",
+                quantityUnit: "shares",
+                currency: "USD",
+                sourceValue: "10",
+                sourceValueCurrency: "USD",
+              },
+            ],
+            cash: [{ currency: "USD", amount: "0" }],
+            brokerTotal: { amount: "10", currency: "USD", asOf: "2026-07-31T12:00:00Z" },
+          },
+        ],
+      },
+    });
+
+    const holdings = await listPortfolioHoldings(o.session, { kind: "position" });
+    expect(new Set(holdings.rows.map((row) => row.instrumentId)).size).toBe(2);
+    expect(new Set(holdings.rows.map((row) => row.holdingKey)).size).toBe(1);
+
+    const overview = await getPortfolioOverview(o.session);
+    expect(overview.allocation).toEqual([
+      expect.objectContaining({ label: "VTI", ilsValue: "105", percentage: "100" }),
+    ]);
+
+    const history = await getPortfolioHistory(
+      o.session,
+      { start: "2026-07-26", end: "2026-07-31" },
+      "holding",
+    );
+    expect(history.points.at(-1)?.composition.filter((item) => item.label === "VTI")).toEqual([
+      expect.objectContaining({ ilsValue: "105" }),
+    ]);
   });
 
   it("uses one current quote decision across holdings and overview while history stays broker-only", async () => {

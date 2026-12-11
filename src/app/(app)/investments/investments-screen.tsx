@@ -229,7 +229,7 @@ export function InvestmentsScreen({
       }
     >();
     for (const row of rows?.rows ?? []) {
-      const id = row.kind === "cash" ? `cash:${row.currency}` : row.instrumentId!;
+      const id = row.holdingKey;
       const current = byId.get(id) ?? {
         id,
         label: row.label,
@@ -730,11 +730,7 @@ function HoldingTable({ rows, selected }: { rows: PortfolioHolding[]; selected: 
           {rows.map((row) => (
             <tr
               key={row.id}
-              className={cn(
-                selected &&
-                  (row.instrumentId === selected || `cash:${row.currency}` === selected) &&
-                  "bg-primary/5",
-              )}
+              className={cn(selected && row.holdingKey === selected && "bg-primary/5")}
             >
               <td className="max-w-[260px] border-b border-border/60 px-3 py-4 pl-0">
                 {row.symbol ? (

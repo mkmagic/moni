@@ -49,6 +49,13 @@ export interface PortfolioHolding {
   accountId: string;
   connectionId: string;
   instrumentId: string | null;
+  /**
+   * What "the same holding" means across accounts: ticker + currency, or the
+   * instrument when there is no ticker, or `cash:<currency>`. Instruments are
+   * per broker identity (an IBKR conid and a Schwab symbol never share one), so
+   * grouping by `instrumentId` would show one security once per broker.
+   */
+  holdingKey: string;
   instrumentKind: "stock" | "etf" | "mutual_fund" | "generic" | null;
   /** The ticker when the instrument resolved to one; drives the display label. */
   symbol: string | null;
@@ -380,6 +387,7 @@ async function rowsForSnapshot(
       id: row.id,
       kind: "position",
       instrumentId: row.instrumentId,
+      holdingKey: symbol ? `symbol:${symbol.toUpperCase()}:${row.currency}` : row.instrumentId,
       instrumentKind: instrument?.kind ?? null,
       symbol,
       name,
@@ -410,6 +418,7 @@ async function rowsForSnapshot(
       id: row.id,
       kind: "cash",
       instrumentId: null,
+      holdingKey: `cash:${row.currency}`,
       instrumentKind: null,
       symbol: null,
       name: null,
@@ -512,13 +521,13 @@ export async function getPortfolioOverview(session: Session): Promise<PortfolioO
     const allocationRows = allocation(currentRows.filter((row) => row.kind === "position"));
     const allocations = new Map<string, { id: string; label: string; ilsValue: Decimal }>();
     for (const row of allocationRows) {
-      const current = allocations.get(row.instrumentId!) ?? {
-        id: row.instrumentId!,
+      const current = allocations.get(row.holdingKey) ?? {
+        id: row.holdingKey,
         label: row.label,
         ilsValue: new Decimal(0),
       };
       current.ilsValue = current.ilsValue.plus(row.ilsValue);
-      allocations.set(row.instrumentId!, current);
+      allocations.set(row.holdingKey, current);
     }
     const accountById = new Map(all.accounts.map((row) => [row.id, row]));
     const connectionById = new Map(all.connections.map((row) => [row.id, row]));
@@ -706,8 +715,7 @@ export async function getPortfolioHistory(
         components.push(...(await rowsForSnapshot(tx, session.dataKey, all, detail, carried)));
       const grouped = new Map<string, { id: string; label: string; ils: Decimal }>();
       for (const row of components) {
-        const id =
-          groupBy === "account" ? row.accountId : (row.instrumentId ?? `cash:${row.currency}`);
+        const id = groupBy === "account" ? row.accountId : row.holdingKey;
         const current = grouped.get(id) ?? {
           id,
           label:
