@@ -27,14 +27,13 @@ interface DashboardSyncProps {
 
 /**
  * The dashboard's page heading plus its sync controls. They share one
- * `useSyncAll` chain deliberately: the reminder card and the always-visible
- * button are two entry points to the same sequential sync, and two hook
- * instances would let a user start two chains at once.
+ * `useSyncAll` deliberately: the reminder card and the always-visible button
+ * are two entry points to the same sync, which runs on the server.
  *
- * The sync runs HERE now — the reminder card used to bounce the user to
- * Settings, which is the gap issue #4 named. Nothing about the security model
- * changed: each run still gets a 423 until the user's password re-opens the
- * credential window, so a stored bank login is never used without them.
+ * It STARTS here — the reminder card used to bounce the user to Settings,
+ * which is the gap issue #4 named. Starting still gets a 423 until the user's
+ * passkey opens the credential window, so a stored bank login is never used
+ * without them.
  */
 export function DashboardSync({
   connectionIds,
@@ -52,7 +51,8 @@ export function DashboardSync({
     onRunFinished: (_id, status, runError) => {
       if (status === "failed") setError(runError ?? "A connection failed to sync");
     },
-    onArmRejected: () => setError("Wrong password"),
+    onStartFailed: setError,
+    onArmRejected: (_id, message) => setError(message),
     onChainFinished: () => router.refresh(),
   });
 
@@ -139,6 +139,11 @@ export function DashboardSync({
               </Button>
             )}
           </div>
+          {progress?.accepted && (
+            <span className="text-xs text-muted-foreground">
+              Runs on the server — you can close Moni.
+            </span>
+          )}
           {error && <span className="max-w-xs break-words text-xs text-negative">{error}</span>}
         </div>
       </div>

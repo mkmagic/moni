@@ -98,12 +98,23 @@ Combine these three so the user unlocks *rarely* while keeping keys off disk:
 
 2. **Bounded credential window (the password-manager model).** After a passkey
    unlock, hold CK **in process memory only** for its bounded TTL. User-triggered
-   credentialed syncs may reuse that window; the key is wiped on expiry, logout, or
+   credentialed syncs may reuse that window (a "Sync all" batch copies the key — see
+   step 3); the key is wiped on expiry, logout, or
    process restart and is never written to disk or swap.
 
 3. **User-triggered sync only.** Each refresh begins from an authenticated browser
    action. There is no queue, scheduler, cron, or unattended warm-window sync in
    v1.0; a route spawns one bounded child and the UI polls its `sync_runs` row.
+
+   **"Sync all" outlives the browser, and its key copies may outlive the window.**
+   One authenticated click (window open, else 423) starts a server-side batch that
+   syncs the chosen connections one after another. Several slow banks can take
+   longer than CK's 10-minute TTL, so the batch holds its own RAM-only copies of CK
+   and DK (`src/lib/auth/sync-batch-store.ts`). They serve only that batch: CK is
+   wiped once the last connection has started, both when it ends, and both at once
+   on logout or account deletion. Every wait in the batch is time-bounded, so a hung
+   bank cannot hold them indefinitely. The accepted cost is that CK stays in RAM
+   for as long as the batch needs it, instead of 10 minutes at most.
 
 The net UX: a family member opens Moni, does one biometric tap, and their accounts refresh — with Tier-0 credentials never decryptable from disk alone.
 

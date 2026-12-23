@@ -58,7 +58,7 @@ export const TOUR_STEPS: TourStep[] = [
     route: "/dashboard",
     anchor: '[data-tour="dash-sync"]',
     title: "Keep it current",
-    body: "Refresh your connections whenever you like. You confirm with your passkey — nothing syncs without you.",
+    body: "Refresh your connections whenever you like. You confirm with your passkey, then you can close Moni while it finishes.",
   },
   {
     id: "transactions",

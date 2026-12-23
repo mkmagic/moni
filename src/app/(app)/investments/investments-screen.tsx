@@ -41,6 +41,8 @@ import { getConnectorDefinition } from "@/lib/connectors";
 import {
   refreshQuotes,
   startConnectionSync,
+  startSyncAll,
+  waitForSyncAll,
   waitForSyncRun,
   type QuoteRefreshResult,
 } from "@/lib/sync-client";
@@ -265,37 +267,39 @@ export function InvestmentsScreen({
   async function refreshAll() {
     setBusy(true);
     setError(null);
+    const label = (id: string) => connections.find((item) => item.id === id)?.displayName;
     const files: string[] = [];
+    const fetchable: string[] = [];
     const failures: string[] = [];
     for (const connection of connections.filter((item) =>
       overview.connections.some((view) => view.id === item.id),
     )) {
-      const outcome = await startConnectionSync(connection);
-      if (outcome.kind === "file_required") {
+      if (connection.mode === "credentialed_fetch") fetchable.push(connection.id);
+      else
         files.push(
           connection.displayName ??
             getConnectorDefinition(connection.connectorId)?.label ??
             connection.connectorId,
         );
-        continue;
-      }
-      if (outcome.kind === "locked") {
-        failures.push(
-          `${connection.displayName ?? "Connection"}: unlock with your passkey to refresh`,
-        );
-        continue;
-      }
-      if (outcome.kind === "error") {
-        failures.push(`${connection.displayName ?? "Connection"}: ${outcome.message}`);
-        continue;
-      }
-      const finished = await waitForSyncRun(outcome.syncRunId);
-      if (finished.status === "failed")
-        failures.push(
-          `${connection.displayName ?? "Connection"}: ${syncErrorMessage(finished.error)}`,
-        );
     }
-    const refreshed = quoteNotice(await refreshQuotes());
+    // The server syncs them one by one and refreshes prices at the end, so
+    // closing this page doesn't stop it.
+    let quotes: QuoteRefreshResult | null = null;
+    if (fetchable.length > 0) {
+      const started = await startSyncAll(fetchable);
+      if (started.kind === "locked") failures.push("Unlock with your passkey to refresh.");
+      else if (started.kind === "error") failures.push(started.message);
+      else {
+        const finished = await waitForSyncAll();
+        for (const run of finished?.results ?? [])
+          if (run.status === "failed")
+            failures.push(
+              `${label(run.connectionId) ?? "Connection"}: ${syncErrorMessage(run.error)}`,
+            );
+        quotes = finished?.quotes ?? null;
+      }
+    }
+    const refreshed = quoteNotice(quotes ?? (await refreshQuotes()));
     setNotice(
       `${files.length ? `${files.join(", ")} need a statement file.` : ""}${failures.join(" ")}${refreshed}`.trim(),
     );
