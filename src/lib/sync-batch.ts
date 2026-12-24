@@ -21,6 +21,9 @@ const SLOT_WAIT_MS = 10 * 60 * 1000;
 /** Just past getSyncRun's own 15-minute orphan cutoff, which normally resolves
  * a stuck run first; this only ends the wait if the database stays unreachable. */
 const RUN_WAIT_MS = 16 * 60 * 1000;
+/** Hard limit on one connection. The two waits above only check the clock
+ * between database calls, so a call that hangs would never reach the check. */
+const STEP_LIMIT_MS = SLOT_WAIT_MS + RUN_WAIT_MS + 60 * 1000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const failed = (error: string): FinishedRun => ({ status: "failed", error });
@@ -90,6 +93,12 @@ export async function runSyncBatch(batch: SyncBatch): Promise<void> {
     for (const [index, connectionId] of connectionIds.entries()) {
       if (batch.cancelled) return;
       status.current = connectionId;
+      // Ends the whole batch: if one database call hangs, the next would too.
+      const watchdog = setTimeout(() => {
+        batch.cancelled = true;
+        status.results.push({ connectionId, ...failed("The sync did not finish in time") });
+        finishSyncBatch(batch);
+      }, STEP_LIMIT_MS);
       // One dead bank must not block the rest.
       const run = await syncOne(batch, connectionId, index === connectionIds.length - 1).catch(
         (error) => {
@@ -97,6 +106,8 @@ export async function runSyncBatch(batch: SyncBatch): Promise<void> {
           return failed("Could not start sync");
         },
       );
+      clearTimeout(watchdog);
+      if (batch.cancelled) return;
       status.results.push({ connectionId, ...run });
     }
     status.current = null;

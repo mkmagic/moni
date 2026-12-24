@@ -112,8 +112,9 @@ Combine these three so the user unlocks *rarely* while keeping keys off disk:
    longer than CK's 10-minute TTL, so the batch holds its own RAM-only copies of CK
    and DK (`src/lib/auth/sync-batch-store.ts`). They serve only that batch: CK is
    wiped once the last connection has started, both when it ends, and both at once
-   on logout or account deletion. Every wait in the batch is time-bounded, so a hung
-   bank cannot hold them indefinitely. The accepted cost is that CK stays in RAM
+   on logout or account deletion. A watchdog ends the batch and wipes both if any one
+   connection takes over 27 minutes, so neither a hung bank nor a hung database call
+   can hold them indefinitely. The accepted cost is that CK stays in RAM
    for as long as the batch needs it, instead of 10 minutes at most.
 
 The net UX: a family member opens Moni, does one biometric tap, and their accounts refresh — with Tier-0 credentials never decryptable from disk alone.
