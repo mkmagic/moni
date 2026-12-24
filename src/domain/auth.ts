@@ -40,6 +40,7 @@ import {
   type Session,
 } from "@/lib/auth/session-store";
 import { destroyCredentialWindow } from "@/lib/auth/cred-window";
+import { cancelSyncBatchForSession } from "@/lib/auth/sync-batch-store";
 import { clearPendingCeremony } from "@/lib/auth/webauthn-challenge";
 
 export const SESSION_COOKIE = "moni_session";
@@ -211,11 +212,13 @@ export function getSessionFromRequest(req: NextRequest): Session | null {
 /** Destroys the session identified by the cookie value (wiping its data
  * key), and cascades to wipe any armed credential window for that same
  * session id — logout must clear both RAM windows, not just one (docs plan
- * §B flags this as easy to forget) — plus any half-finished passkey
- * ceremony, which is keyed by session id too. */
+ * §B flags this as easy to forget) — plus any server-side "Sync all" this
+ * session started, which holds copies of both keys, and any half-finished
+ * passkey ceremony. */
 export function endSession(sessionId: string): void {
   destroySession(sessionId);
   destroyCredentialWindow(sessionId);
+  cancelSyncBatchForSession(sessionId);
   clearPendingCeremony(sessionId);
 }
 

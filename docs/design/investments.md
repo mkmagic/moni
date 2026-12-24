@@ -448,8 +448,8 @@ Clicking a history point opens **As of [week-ending date]** with complete holdin
 accounts, cash, native values, ILS values, and carried-source dates; the rest of the
 page stays current.
 
-Refresh all starts fetchable connection syncs, polls them, then triggers the
-best-effort quote refresh. It reports Schwab/manual sources that need files; skipped
+Refresh all starts one server-side batch (`POST /api/sync-all`) over the fetchable
+connections, which ends with the best-effort quote refresh, and polls its progress. It reports Schwab/manual sources that need files; skipped
 manual sources are not failures. Per-connection refresh uses the same paths.
 
 State behavior:

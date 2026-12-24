@@ -111,3 +111,63 @@ export function waitForSyncRun(syncRunId: string, pollMs = SYNC_POLL_MS): Promis
     }, pollMs);
   });
 }
+
+/** A server-side "Sync all" as the browser sees it. */
+export interface SyncAllStatus {
+  running: boolean;
+  total: number;
+  /** The connection syncing right now. */
+  current: string | null;
+  results: Array<{ connectionId: string } & FinishedRun>;
+  /** Set once the closing price refresh has run. */
+  quotes: QuoteRefreshResult | null;
+}
+
+/** Asks the server to sync `connectionIds` one after another. Once this says
+ * "started" the browser is no longer needed. */
+export async function startSyncAll(
+  connectionIds: string[],
+): Promise<{ kind: "started" } | { kind: "locked" } | { kind: "error"; message: string }> {
+  try {
+    const res = await fetch("/api/sync-all", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ connectionIds }),
+    });
+    if (res.status === 202) return { kind: "started" };
+    if (res.status === 423) return { kind: "locked" };
+    if (res.status === 409)
+      return {
+        kind: "error",
+        message: "A sync is already in progress. Try again once it finishes.",
+      };
+    return { kind: "error", message: "Could not start sync" };
+  } catch {
+    return { kind: "error", message: "Could not reach the server" };
+  }
+}
+
+/** The current or last batch; null when there is none (including after a
+ * logout or server restart). Throws when the server can't be reached. */
+export async function fetchSyncAllStatus(): Promise<SyncAllStatus | null> {
+  const res = await fetch("/api/sync-all");
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error("sync status unavailable");
+  return ((await res.json()) as { sync: SyncAllStatus | null }).sync;
+}
+
+/** Follows a batch to its end. A failed poll is retried: a phone that slept
+ * mid-sync simply picks the progress up again when it wakes. */
+export async function waitForSyncAll(
+  onProgress: (status: SyncAllStatus) => void = () => undefined,
+  isStopped: () => boolean = () => false,
+): Promise<SyncAllStatus | null> {
+  for (;;) {
+    const status = await fetchSyncAllStatus().catch(() => undefined);
+    if (isStopped()) return null;
+    if (status) onProgress(status);
+    if (status === null || status?.running === false) return status;
+    await new Promise((resolve) => setTimeout(resolve, SYNC_POLL_MS));
+    if (isStopped()) return null;
+  }
+}

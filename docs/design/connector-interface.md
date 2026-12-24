@@ -65,7 +65,7 @@ new passkey enrollment leaves the window armed.
 
 Credentials and the DK therefore live in **separate** processes, and the credential-bearing one has no route to the DB — so a compromised scraper dependency can't read the DB, obtain the DK, or (holding only this connection's ciphertext) decrypt any *other* of the user's connections under the shared per-user CK.
 
-The parent (`src/app/api/connections/[id]/sync/route.ts`, orchestrated by `src/lib/connectors/bank-sync.ts`):
+The parent (`src/app/api/connections/[id]/sync/route.ts` via `src/lib/connectors/credentialed-sync.ts`, orchestrated by `src/lib/connectors/bank-sync.ts`):
 1. Checks the credential window (423 if closed).
 2. Reads `credentials_ct` + its AAD `version` via `getEncryptedCredentials()` — **without decrypting** — and passes `[CK, ciphertext]` to the fetcher. The parent never materializes plaintext bank credentials.
 3. Sets `sync_runs.status = 'running'` and returns `202 { syncRunId }` immediately; fetch + promote run in the background and the UI polls `GET /api/sync-runs/[id]`.
@@ -152,6 +152,8 @@ pending/running ──succeeded──▶ (entries visible)
 ```
 
 The sync route sets `running` itself right after deciding to spawn (before the child has even started). The UI never blocks on a sync — it gets `202 { syncRunId }` back immediately and polls `GET /api/sync-runs/[id]`. That same read also carries the orphaned-run self-heal from §3: a `running` row untouched for 15+ minutes is flipped to `failed` on read, guarded by `WHERE status='running'` so a genuine concurrent update can't be clobbered.
+
+**"Sync all" is a server-side batch.** `POST /api/sync-all { connectionIds }` checks the credential window once (423), answers `202`, and `src/lib/sync-batch.ts` then syncs the connections sequentially through the same `startCredentialedSync()` the single-connection route uses, finishing with a quote refresh. The browser only polls `GET /api/sync-all` for progress, so it can be closed. One batch per user (409 otherwise); one failed connection does not stop the rest; a scrape slot held by another household member is waited for rather than failed. It is an in-process loop, not a queue: a server restart ends it, and so does logout. Key custody: threat-model §5.3.
 
 ---
 

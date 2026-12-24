@@ -61,12 +61,13 @@ export function ConnectionsList({ initialConnections }: ConnectionsListProps) {
   const router = useRouter();
   const [rowStates, setRowStates] = useState<Record<string, RowState>>({});
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [bulkError, setBulkError] = useState<string | null>(null);
 
   function setRow(id: string, state: RowState) {
     setRowStates((s) => ({ ...s, [id]: state }));
   }
 
-  // The chain itself lives in useSyncAll (shared with the dashboard); this
+  // The sync itself runs on the server (useSyncAll, shared with the dashboard); this
   // page only maps its progress onto per-row states.
   const bulkSync = useSyncAll({
     onRunStarted: (id) => setRow(id, { kind: "syncing" }),
@@ -80,6 +81,7 @@ export function ConnectionsList({ initialConnections }: ConnectionsListProps) {
           ? { kind: "idle" }
           : { kind: "error", message: error ?? "Sync failed" },
       ),
+    onStartFailed: setBulkError,
     onArmRejected: (id, message) => setRow(id, { kind: "error", message }),
     onChainFinished: () => router.refresh(),
   });
@@ -115,6 +117,7 @@ export function ConnectionsList({ initialConnections }: ConnectionsListProps) {
     .map((c) => c.id);
 
   function onSyncAll() {
+    setBulkError(null);
     bulkSync.start(syncableIds);
   }
 
@@ -138,7 +141,7 @@ export function ConnectionsList({ initialConnections }: ConnectionsListProps) {
       <div className="flex items-center justify-between gap-4">
         <p className="text-xs text-muted-foreground">
           {bulkBusy
-            ? `Syncing ${bulk.done + 1} of ${bulk.total}…`
+            ? `Syncing ${bulk.done + 1} of ${bulk.total}…${bulk.accepted ? " Runs on the server — you can close Moni." : ""}`
             : `${initialConnections.length} connected`}
         </p>
         {bulk.kind === "locked" ? (
@@ -160,6 +163,8 @@ export function ConnectionsList({ initialConnections }: ConnectionsListProps) {
           </Button>
         )}
       </div>
+
+      {bulkError && <p className="text-xs text-negative">{bulkError}</p>}
 
       {initialConnections.map((c) => {
         const def = getConnectorDefinition(c.connectorId);
