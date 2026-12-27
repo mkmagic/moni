@@ -82,12 +82,12 @@ To update the package to the latest version:
 npm install israeli-bank-scrapers@latest --save
 ```
 
-**This package is PATCHED.** `patches/israeli-bank-scrapers+6.12.2.patch` is applied by
+**This package is PATCHED.** `patches/israeli-bank-scrapers+6.13.3.patch` is applied by
 `patch-package` via the root `postinstall` (verified to run even though npm gates *dependency*
 postinstall scripts). Upgrading the package will orphan the patch — re-check whether both fixes are
 still needed, and regenerate with `npx patch-package israeli-bank-scrapers`. Both are upstream bugs
 worth reporting (`npx patch-package israeli-bank-scrapers --create-issue` drafts the issue). Re-checked
-at 6.12.2 (2026-09-30): upstream still ships both bugs, and Leumi moved to `lib/scrapers/leumi/`:
+at 6.13.3 (2026-12-27): `leumi.js` is unchanged since 6.12.2, so upstream still ships both bugs:
 
 1. **Leumi `getLoginOptions` waited on `load` for `https://www.leumi.co.il/he`, which never fires.**
    Leumi added hCaptcha + `captcha.perfdrive.com` (F5/Shape) assets to their public homepage; they
@@ -123,6 +123,18 @@ at 6.12.2 (2026-09-30): upstream still ships both bugs, and Leumi moved to `lib/
 > from a genuine block. Read a failure screenshot instead (see §2b).
 
 ## 2b. Debugging a failing scrape
+
+**Start with `sync_runs.error`.** `src/lib/connectors/scrape-failure.ts` maps the library's error to a
+safe code: `blocked_403`/`blocked_429`/`blocked` (bot protection), `http_<status>`,
+`unexpected_response` (non-JSON reply, often a block page), `timeout`, `network_error`,
+`browser_launch_failed`. `scrape_failed` means the message was not recognised: add a pattern there,
+anchored to the start of the message, and never copy message text into the code.
+
+**Max (since 6.13.2) logs in through its API, not the login page.** The login page serves a Radware
+bot challenge to automated browsers from any IP (seen 2026-12-27 from prod and the Mac), so the
+reachability probe's old `max` CHALLENGE verdict was about that page. An `http_400` from Max can mean
+the stored password is longer than 14 characters: the website silently cuts it, the API rejects it
+(upstream #1259, PR #1332).
 
 **`timeout` is the wrong knob.** Despite its doc comment ("Maximum navigation time in
 milliseconds"), `ScraperOptions.timeout` is passed to `puppeteer.launch()` and only bounds *browser

@@ -19,7 +19,8 @@ const RETRY_WAIT_MS = 30_000;
 
 // Closures we have READ in node_modules/israeli-bank-scrapers/lib/scrapers/*.js
 // and confirmed only wait for / navigate to a login page (no typing, no submit):
-//   discount, yahav, behatsdaa, mizrahi, max, visaCal: waitForSelector only.
+//   discount, yahav, behatsdaa, mizrahi, visaCal: waitForSelector only.
+//   max: reads the JSON of its public clientcontext endpoint.
 //   leumi: page.goto(hb2.bankleumi.co.il/authenticate/logon) + waits.
 // Anything else with a checkReadiness is NOT run.
 const SAFE_READINESS = new Set([
@@ -32,10 +33,10 @@ const SAFE_READINESS = new Set([
   "visaCal",
 ]);
 // preAction closures that only click to reveal the login tab / iframe (no
-// typing): max (closes popup, opens personal-area login tab) and visaCal
-// (opens the login popup and its iframe's password tab, returns the frame).
+// typing): visaCal (opens the login popup and its iframe's password tab, returns
+// the frame).
 // Other preActions (beinleumi family: a 1s sleep) are unnecessary and skipped.
-const SAFE_PREACTION = new Set(["max", "visaCal"]);
+const SAFE_PREACTION = new Set(["visaCal"]);
 
 // Scrapers with no getLoginOptions (they log in via fetch inside the page or
 // via a private API). Navigate to the host taken from the source; no form check.
@@ -177,6 +178,8 @@ async function probeBrowser(browser, t) {
     if (t.checkReadiness && SAFE_READINESS.has(t.companyId)) {
       try {
         await withTimeout(t.checkReadiness(), READY_TIMEOUT_MS, "checkReadiness");
+        // API logins (max since 6.13.2) have no form; readiness is the whole check.
+        if (!t.selector) obs.formFound = true;
       } catch (e) {
         if (NETWORK_RE.test(String(e?.message)) && /net::/.test(String(e?.message))) obs.error = shortMsg(e);
       }

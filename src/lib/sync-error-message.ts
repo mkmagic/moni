@@ -43,7 +43,17 @@ const CODES: Record<string, string> = {
   redirect_rejected: "The broker redirected the request, which is refused for safety.",
   source_too_large: "The broker's report was larger than Moni will accept.",
   invalid_credentials:
-    "This connection is missing its Flex token or query ID. Edit it to add them.",
+    "This connection's login details are missing or were rejected. Edit it to update them.",
+  change_password:
+    "The provider wants you to choose a new password. Change it on their website, then update the login details here.",
+  login_failed: "The provider refused the login. Check that you can log in on their website.",
+  blocked: "The provider blocked the automated login. Try again later.",
+  unexpected_response:
+    "The provider sent an unexpected reply, often a sign it blocked the automated login. Try again later.",
+  login_unknown_response: "The provider refused the login without saying why. Try again later.",
+  network_error: "Moni could not connect to the provider. Try again later.",
+  timeout: "The provider's website did not respond as expected in time. Retry the sync.",
+  browser_launch_failed: "Moni could not start the browser it uses to sync.",
   incomplete_snapshot: "The broker's report was missing data Moni needs to value the account.",
   incomplete_coverage: "The broker's report did not cover every account in the query.",
   "incomplete_coverage:flex_account_information":
@@ -90,6 +100,11 @@ export function syncErrorMessage(code: string | null | undefined): string {
   const trimmed = code.trim();
   const flex = /^(?:send|retrieve)_flex_(\d+)$/.exec(trimmed);
   if (flex) return IBKR_FLEX_CODES[flex[1]] ?? `The broker rejected the request (code ${flex[1]}).`;
+  const http = /^(blocked|http)_(\d{3})$/.exec(trimmed);
+  if (http)
+    return http[1] === "blocked"
+      ? `The provider blocked the automated login (HTTP ${http[2]}). Try again later.`
+      : `The provider rejected the request (HTTP ${http[2]}). Retry the sync.`;
   // A worker may append which check failed ("balance_check_failed:
   // balance_equation"). That suffix is a diagnostic for the log; the code in
   // front of it is what carries the advice.
