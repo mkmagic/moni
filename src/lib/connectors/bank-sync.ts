@@ -19,21 +19,16 @@
 // forget: the route returns 202 immediately and the UI polls `sync_runs`.
 import { spawn } from "node:child_process";
 import { markSyncRunFailed } from "@/domain/sync-promotion";
-import { encodeBinaryChildFrame, MAX_CHILD_SEGMENT_BYTES } from "@/lib/connectors";
+import {
+  encodeBinaryChildFrame,
+  isScrapeFailureCode,
+  MAX_CHILD_SEGMENT_BYTES,
+} from "@/lib/connectors";
 import type { ScrapeSlot } from "@/lib/scrape-slot";
 import { workerRuntimePath } from "@/lib/worker-runtime";
 
 const WORKER_TIMEOUT_MS = 5 * 60 * 1000;
 const KILL_GRACE_MS = 5_000;
-
-/** The only failure codes a fetcher may report; anything else collapses to a
- * generic code so raw provider text can never reach the parent or the DB. */
-const FETCHER_FAILURE_CODES = new Set([
-  "invalid_credentials",
-  "login_failed",
-  "scrape_failed",
-  "worker_error",
-]);
 
 /** The fetcher runs Chrome + untrusted scraper deps, so it gets only the
  * variables Chromium needs — never DATABASE_URL, the signup token, or any
@@ -63,12 +58,13 @@ export function fetcherEnv(): NodeJS.ProcessEnv {
   return env as NodeJS.ProcessEnv;
 }
 
+/** Anything outside the allowlist collapses to a generic code, so raw provider
+ * text can never reach the DB. */
 function readFailureCode(stdout: Buffer): string {
   try {
     const line = stdout.toString("utf8").trim().split("\n").pop() ?? "";
     const parsed = JSON.parse(line) as { code?: unknown };
-    if (typeof parsed.code === "string" && FETCHER_FAILURE_CODES.has(parsed.code))
-      return parsed.code;
+    if (typeof parsed.code === "string" && isScrapeFailureCode(parsed.code)) return parsed.code;
   } catch {
     // fall through to the generic code
   }

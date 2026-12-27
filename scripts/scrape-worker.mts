@@ -21,6 +21,7 @@ import {
   decryptWorkerCredentials,
   isConnectorId,
   readChildStdin,
+  scrapeFailureCode,
   scraperScrapingResultSchema,
   type ConnectorId,
 } from "@/lib/connectors";
@@ -48,14 +49,6 @@ interface FetchJob {
  * failure. Nothing else — no provider message ever reaches this pipe. */
 function emit(result: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(result)}\n`);
-}
-
-/** Maps a scraper error to one of the allowlisted codes, never provider text. */
-function failureCode(errorType?: string): string {
-  const type = (errorType ?? "").toLowerCase();
-  if (type.includes("password") || type.includes("credential")) return "invalid_credentials";
-  if (type.includes("login") || type.includes("account")) return "login_failed";
-  return "scrape_failed";
 }
 
 function parseJob(metadata: Record<string, unknown>): FetchJob {
@@ -110,18 +103,17 @@ async function main(): Promise<void> {
     // re-validates as boundary #2 before anything reaches the ledger.
     const parsed = scraperScrapingResultSchema.parse(rawResult);
     if (!parsed.success) {
-      emit({ code: failureCode(parsed.errorType) });
+      emit({ code: scrapeFailureCode(parsed.errorType, parsed.errorMessage) });
       process.exitCode = 1;
       return;
     }
     emit({ accounts: parsed.accounts ?? [] });
     process.exitCode = 0;
   } catch (err) {
-    // Never surface provider text: a bad frame is a worker error, anything else
-    // is an opaque scrape failure.
+    // Never surface provider text, only an allowlisted code.
+    const message = err instanceof Error ? err.message : undefined;
     emit({
-      code:
-        err instanceof Error && err.message === "invalid_frame" ? "worker_error" : "scrape_failed",
+      code: message === "invalid_frame" ? "worker_error" : scrapeFailureCode(undefined, message),
     });
     process.exitCode = 1;
   } finally {

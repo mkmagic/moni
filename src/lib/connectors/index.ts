@@ -38,3 +38,4 @@ export {
 } from "./child-stdin-framing";
 export { readChildStdin } from "./read-child-stdin";
 export { decryptWorkerCredentials } from "./worker-credentials";
+export { isScrapeFailureCode, scrapeFailureCode } from "./scrape-failure";
